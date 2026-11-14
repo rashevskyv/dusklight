@@ -791,12 +791,14 @@ SettingsWindow::SettingsWindow(bool prelaunch) : mPrelaunch(prelaunch) {
             50, 200, 25, {}, {}, "%");
 
         leftPane.add_section("Resolution");
-        graphics_tuner_control(*this, leftPane, rightPane,
-            GraphicsTunerProps{
-                .option = GraphicsOption::InternalResolution,
-                .title = "Internal Resolution",
-                .helpText = kInternalResolutionHelpText,
-            });
+        if (HasInternalResolutionSetting) {
+            graphics_tuner_control(*this, leftPane, rightPane,
+                GraphicsTunerProps{
+                    .option = GraphicsOption::InternalResolution,
+                    .title = "Internal Resolution",
+                    .helpText = kInternalResolutionHelpText,
+                });
+        }
         graphics_tuner_control(*this, leftPane, rightPane,
             GraphicsTunerProps{
                 .option = GraphicsOption::ShadowResolution,

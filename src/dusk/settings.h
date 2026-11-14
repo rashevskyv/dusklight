@@ -48,6 +48,18 @@ enum class FrameInterpMode : u8 {
     Unlimited = 2,
 };
 
+// What the Switch 2 port decides differently from the other platforms. There the internal
+// resolution follows the console's mode (docked or handheld, chosen by aurora), so the setting
+// does nothing and is neither offered nor touched by presets; and 60 fps (interpolation,
+// paced by vsync) is the default.
+#if defined(__SWITCH__)
+inline constexpr bool HasInternalResolutionSetting = false;
+inline constexpr FrameInterpMode DefaultFrameInterpMode = FrameInterpMode::Unlimited;
+#else
+inline constexpr bool HasInternalResolutionSetting = true;
+inline constexpr FrameInterpMode DefaultFrameInterpMode = FrameInterpMode::Off;
+#endif
+
 enum class LetterboxMode : u8 {
     Off = 0,
     On = 1,
