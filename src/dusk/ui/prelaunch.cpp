@@ -18,6 +18,7 @@
 #include "settings.hpp"
 
 #include <SDL3/SDL_error.h>
+#include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_misc.h>
 #include <aurora/lib/window.hpp>
 #include <borealis/file_select.hpp>
@@ -30,6 +31,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <exception>
 #include <filesystem>
 #include <optional>
@@ -792,6 +794,32 @@ void ensure_initialized() noexcept {
 
 void open_iso_picker() noexcept {
     ensure_initialized();
+#ifdef __SWITCH__
+    // No file dialog on Switch: take the first disc image (by name) in Dusklight's
+    // folder on the SD card (SDL's pref path, sdmc:/switch/Dusklight/).
+    std::vector<std::string> images;
+    if (char* dir = SDL_GetPrefPath(nullptr, AppName)) {
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+            std::string ext = entry.path().extension().string();
+            std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return std::tolower(c); });
+            if (entry.is_regular_file(ec) && (ext == ".iso" || ext == ".gcm")) {
+                images.push_back(entry.path().string());
+            }
+        }
+        SDL_free(dir);
+    }
+    if (images.empty()) {
+        prelaunch_state().errorString =
+            "No disc image found. Copy your Twilight Princess disc, as an ISO file, to /switch/Dusklight/ "
+            "on the SD card.";
+        return;
+    }
+    std::ranges::sort(images);
+    PrelaunchLog.info("Using disc image {}", images.front());
+    file_dialog_callback({.status = borealis::file_select::Status::Selected, .locations = {images.front()}});
+    return;
+#endif
     borealis::file_select::open_file(
         {
             .parentWindow = aurora::window::get_sdl_window(),

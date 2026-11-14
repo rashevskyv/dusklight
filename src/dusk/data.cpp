@@ -86,10 +86,12 @@ borealis::data::Manager& manager() {
         {
             .defaultPath = {.useDocumentsOnIOS = true},
             .portableRelativePath = "data",
+#ifndef __SWITCH__  // no earlier Dusk install to migrate; SDL would create sdmc:/switch/Dusk/
             .legacyApps =
                 {
                     {.orgName = "TwilitRealm", .appName = "Dusk"},
                 },
+#endif
             .migration =
                 {
                     .directories =

@@ -985,6 +985,12 @@ int game_main(int argc, char* argv[]) {
     dusk::ui::shutdown();
     dusk::texture_replacements::shutdown();
     dusk::config::shutdown();
+#ifdef __SWITCH__
+    // Stop the disc worker thread here: elsewhere its static destructor does,
+    // but static destructors don't run on Switch 2 homebrew, where the next
+    // program is loaded into the same process with the thread still running.
+    aurora_dvd_close();
+#endif
     aurora_shutdown();
 
     return 0;

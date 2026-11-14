@@ -3,6 +3,13 @@
 
 #include <types.h>
 
+// newlib's <ctype.h> (Switch toolchain) defines _C, a character-class flag, and
+// the member below is named _C. C++ code gets character classes from <cctype>'s
+// functions, which don't need the macro.
+#if defined(__SWITCH__) && defined(_C)
+#undef _C
+#endif
+
 class fopAc_ac_c;
 
 template <typename A0>
