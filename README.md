@@ -8,6 +8,14 @@
   </p>
 </div>
 
+# Switch 2 port
+
+This fork is an unofficial port of Dusklight v2.0.3 (upstream commit 77705f8bb, modified November 2026) to a Switch 2 running kaiHEN. It is not affiliated with Twilit Realm: report port problems in this fork's issue tracker, not upstream.
+
+Docked it presents at 3840x2160 from a 1440p render, handheld at 1080p, both at 60 fps, and it switches when the console is docked or undocked. No game data is included: copy `dusklight.nro` to `/switch/` and your own GameCube `.iso` to `/switch/Dusklight/` on the SD card.
+
+Status, known issues and build steps: [hen/README.switch2.md](hen/README.switch2.md). The rest of this file is upstream's README.
+
 # Overview
 
 Dusklight is a reverse-engineered reimplementation of Twilight Princess.
