@@ -1,0 +1,322 @@
+diff --git a/src/filesystem/switch/SDL_sysfilesystem.c b/src/filesystem/switch/SDL_sysfilesystem.c
+index 7b65bf7e6..410df1333 100644
+--- a/src/filesystem/switch/SDL_sysfilesystem.c
++++ b/src/filesystem/switch/SDL_sysfilesystem.c
+@@ -25,7 +25,10 @@
+ /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+ /* System dependent filesystem routines                                */
+ 
++#include <errno.h>
+ #include <limits.h>
++#include <string.h>
++#include <sys/stat.h>
+ #include <sys/unistd.h>
+ 
+ char *SDL_SYS_GetBasePath(void)
+@@ -34,6 +37,48 @@ char *SDL_SYS_GetBasePath(void)
+     return base_path;
+ }
+ 
++char *SDL_SYS_GetExeName(void)
++{
++    return NULL; /* an NRO has no executable name of its own */
++}
++
++#ifdef __SWITCH2__
++/* /switch/<app>/ on the SD card, created if missing. Not the working directory:
++   that is the .nro's folder from hbmenu but /switch/ for an app sent with
++   nxlink. Without the "sdmc:" device prefix (libnx resolves such paths on the
++   SD card), so the path is absolute by POSIX rules: SQLite, for one, treats
++   "sdmc:/..." as relative and prepends the working directory. */
++char *SDL_SYS_GetPrefPath(const char *org, const char *app)
++{
++    char *ret;
++    size_t len;
++    char *ptr;
++
++    (void)org;
++    if (!app || !*app) {
++        SDL_InvalidParamError("app");
++        return NULL;
++    }
++    len = SDL_strlen("/switch/") + SDL_strlen(app) + 2;
++    ret = (char *)SDL_malloc(len);
++    if (!ret) {
++        return NULL;
++    }
++    SDL_snprintf(ret, len, "/switch/%s/", app);
++    for (ptr = ret + 1; *ptr; ptr++) {
++        if (*ptr == '/') {
++            *ptr = '\0';
++            if (mkdir(ret, 0777) != 0 && errno != EEXIST) {
++                SDL_SetError("Couldn't create directory '%s': %s", ret, strerror(errno));
++                SDL_free(ret);
++                return NULL;
++            }
++            *ptr = '/';
++        }
++    }
++    return ret;
++}
++#else
+ char *SDL_SYS_GetPrefPath(const char *org, const char *app)
+ {
+     char *ret = NULL;
+@@ -53,6 +98,7 @@ char *SDL_SYS_GetPrefPath(const char *org, const char *app)
+ 
+     return NULL;
+ }
++#endif
+ 
+ char *SDL_SYS_GetUserFolder(SDL_Folder folder)
+ {
+diff --git a/src/joystick/switch/SDL_sysjoystick.c b/src/joystick/switch/SDL_sysjoystick.c
+index 5c104be4b..e7307d3fa 100644
+--- a/src/joystick/switch/SDL_sysjoystick.c
++++ b/src/joystick/switch/SDL_sysjoystick.c
+@@ -82,9 +82,47 @@ static const HidNpadButton pad_mapping_right_joy[] = {
+ };
+ 
+ /* Function to perform the mapping from device index to the instance id for this index */
++/* Joysticks are the player slots with a controller in them (slot 0 also
++   covers the Joy-Cons attached in handheld mode), added and removed as
++   controllers come and go; each connection gets a new instance ID. Slots
++   without a controller aren't reported. */
++static SDL_JoystickID slot_id[JOYSTICK_COUNT];
++
++static void SWITCH_JoystickDetect(void);
++
++static u32 SWITCH_SlotStyle(int slot)
++{
++    u32 style = hidGetNpadStyleSet((HidNpadIdType)slot);
++    if (slot == 0) {
++        style |= hidGetNpadStyleSet(HidNpadIdType_Handheld);
++    }
++    return style;
++}
++
++static int SWITCH_SlotForDeviceIndex(int device_index)
++{
++    for (int i = 0; i < JOYSTICK_COUNT; i++) {
++        if (slot_id[i] != 0 && device_index-- == 0) {
++            return i;
++        }
++    }
++    return -1;
++}
++
++static int SWITCH_SlotForInstanceID(SDL_JoystickID instance_id)
++{
++    for (int i = 0; i < JOYSTICK_COUNT; i++) {
++        if (slot_id[i] != 0 && slot_id[i] == instance_id) {
++            return i;
++        }
++    }
++    return -1;
++}
++
+ static SDL_JoystickID SWITCH_JoystickGetDeviceInstanceID(int device_index)
+ {
+-    return (SDL_JoystickID)(device_index + 1);
++    const int slot = SWITCH_SlotForDeviceIndex(device_index);
++    return slot < 0 ? 0 : slot_id[slot];
+ }
+ 
+ static void SWITCH_UpdateControllerSupport(Uint64 timestamp, bool handheld)
+@@ -99,7 +137,7 @@ static void SWITCH_UpdateControllerSupport(Uint64 timestamp, bool handheld)
+ 
+     // update pads states
+     for (int i = 0; i < JOYSTICK_COUNT; i++) {
+-        SDL_Joystick *joy = SDL_GetJoystickFromID(SWITCH_JoystickGetDeviceInstanceID(i));
++        SDL_Joystick *joy = slot_id[i] != 0 ? SDL_GetJoystickFromID(slot_id[i]) : NULL;
+         if (joy) {
+             padUpdate(&state[i].pad);
+             state[i].pad_type = state[i].pad_type_prev = hidGetNpadDeviceType((HidNpadIdType)i);
+@@ -174,20 +212,34 @@ static bool SWITCH_JoystickInit(void)
+                                       HidNpadIdType_No1 + i, state[i].pad_style);
+     }
+ 
+-    for (int i = 0; i < JOYSTICK_COUNT; ++i) {
+-        SDL_PrivateJoystickAdded(SWITCH_JoystickGetDeviceInstanceID(i));
+-    }
++    SDL_zeroa(slot_id);
++    SWITCH_JoystickDetect();
+ 
+     return true;
+ }
+ 
+ static int SWITCH_JoystickGetCount(void)
+ {
+-    return JOYSTICK_COUNT;
++    int count = 0;
++    for (int i = 0; i < JOYSTICK_COUNT; i++) {
++        count += slot_id[i] != 0;
++    }
++    return count;
+ }
+ 
+ static void SWITCH_JoystickDetect(void)
+ {
++    for (int i = 0; i < JOYSTICK_COUNT; i++) {
++        const bool present = SWITCH_SlotStyle(i) != 0;
++        if (present && slot_id[i] == 0) {
++            slot_id[i] = SDL_GetNextObjectID();
++            SDL_PrivateJoystickAdded(slot_id[i]);
++        } else if (!present && slot_id[i] != 0) {
++            const SDL_JoystickID id = slot_id[i];
++            slot_id[i] = 0;
++            SDL_PrivateJoystickRemoved(id);
++        }
++    }
+ }
+ 
+ static bool SWITCH_JoystickIsDevicePresent(Uint16 vendor_id, Uint16 product_id, Uint16 version, const char *name)
+@@ -239,6 +291,9 @@ static bool SWITCH_JoystickOpen(SDL_Joystick *joystick, int device_index)
+     joystick->naxes = 4;
+     joystick->nhats = 0;
+     joystick->instance_id = SWITCH_JoystickGetDeviceInstanceID(device_index);
++    if (joystick->instance_id == 0) {
++        return SDL_SetError("No controller at device index %d", device_index);
++    }
+ 
+     SDL_SetBooleanProperty(SDL_GetJoystickProperties(joystick), SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN, true);
+ 
+@@ -247,7 +302,10 @@ static bool SWITCH_JoystickOpen(SDL_Joystick *joystick, int device_index)
+ 
+ static bool SWITCH_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
+ {
+-    int index = joystick->instance_id - 1;
++    int index = SWITCH_SlotForInstanceID(joystick->instance_id);
++    if (index < 0) {
++        return SDL_SetError("Controller disconnected");
++    }
+ 
+     state[index].vibrationValues.amp_low =
+         state[index].vibrationValues.amp_high = low_frequency_rumble == 0 ? 0.0f : 320.0f;
+@@ -291,9 +349,9 @@ static void SWITCH_JoystickUpdate(SDL_Joystick *joystick)
+     Uint64 timestamp = SDL_GetTicksNS();
+ 
+     u64 diff;
+-    int index = joystick->instance_id - 1;
++    int index = SWITCH_SlotForInstanceID(joystick->instance_id);
+ 
+-    if (index >= JOYSTICK_COUNT || SDL_TextInputActive(SDL_GetKeyboardFocus())) {
++    if (index < 0 || SDL_TextInputActive(SDL_GetKeyboardFocus())) {
+         return;
+     }
+ 
+@@ -357,7 +415,11 @@ static void SWITCH_JoystickClose(SDL_Joystick *joystick)
+ static void SWITCH_JoystickQuit(void)
+ {
+     for (int i = 0; i < JOYSTICK_COUNT; ++i) {
+-        SDL_PrivateJoystickRemoved(SWITCH_JoystickGetDeviceInstanceID(i));
++        if (slot_id[i] != 0) {
++            const SDL_JoystickID id = slot_id[i];
++            slot_id[i] = 0;
++            SDL_PrivateJoystickRemoved(id);
++        }
+     }
+ }
+ 
+@@ -365,9 +427,11 @@ static bool SWITCH_JoystickGetGamepadMapping(int device_index, SDL_GamepadMappin
+ {
+     // clang-format off
+     *out = (SDL_GamepadMapping){
+-#if 0
++#ifdef __SWITCH2__
+         /*
+-         * This is as they are physically.
++         * By label: SDL's "a" (south) is the button marked A, as Switch games
++         * and their players expect (a GameCube game's A on Switch A; menus
++         * confirm with A and go back with B).
+          */
+         .a             = {.kind = EMappingKind_Button, .target =   0},
+         .b             = {.kind = EMappingKind_Button, .target =   1},
+diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvideo.c
+index 87428777b..581762414 100644
+--- a/src/video/switch/SDL_switchvideo.c
++++ b/src/video/switch/SDL_switchvideo.c
+@@ -36,6 +36,15 @@
+ static SDL_Window *switch_window = NULL;
+ static AppletOperationMode operationMode;
+ 
++/* Display size in handheld mode: the Switch 2's screen is 1080p */
++#ifdef __SWITCH2__
++#define SWITCH_HANDHELD_W 1920
++#define SWITCH_HANDHELD_H 1080
++#else
++#define SWITCH_HANDHELD_W 1280
++#define SWITCH_HANDHELD_H 720
++#endif
++
+ static bool SWITCH_VideoInit(SDL_VideoDevice *_this);
+ static void SWITCH_VideoQuit(SDL_VideoDevice *_this);
+ static bool SWITCH_GetDisplayModes(SDL_VideoDevice *_this, SDL_VideoDisplay *display);
+@@ -138,8 +147,8 @@ bool SWITCH_VideoInit(SDL_VideoDevice *_this)
+     SDL_zero(current_mode);
+ 
+     if (appletGetOperationMode() == AppletOperationMode_Handheld) {
+-        current_mode.w = 1280;
+-        current_mode.h = 720;
++        current_mode.w = SWITCH_HANDHELD_W;
++        current_mode.h = SWITCH_HANDHELD_H;
+     } else {
+         current_mode.w = 1920;
+         current_mode.h = 1080;
+@@ -242,7 +251,7 @@ static bool SWITCH_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_
+         return SDL_SetError("Switch only supports one window");
+     }
+ 
+-    if (!_this->egl_data) {
++    if ((window->flags & SDL_WINDOW_OPENGL) && !_this->egl_data) {
+         return SDL_SetError("EGL not initialized");
+     }
+ 
+@@ -253,14 +262,35 @@ static bool SWITCH_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_
+ 
+     nWindow = nwindowGetDefault();
+ 
++#ifdef __SWITCH2__
++    /* The window is the screen, whatever size the app asks for (there is no
++       desktop to place a smaller one on), as the dock-change handler keeps it. */
++    if (appletGetOperationMode() == AppletOperationMode_Handheld) {
++        window->w = SWITCH_HANDHELD_W;
++        window->h = SWITCH_HANDHELD_H;
++    } else {
++        window->w = 1920;
++        window->h = 1080;
++    }
++    window->floating.w = window->windowed.w = window->w;
++    window->floating.h = window->windowed.h = window->h;
++#endif
++
+     rc = nwindowSetDimensions(nWindow, window->w, window->h);
+     if (R_FAILED(rc)) {
+         return SDL_SetError("Could not set NWindow dimensions: 0x%x", rc);
+     }
+ 
+-    window_data->egl_surface = SDL_EGL_CreateSurface(_this, window, nWindow);
+-    if (window_data->egl_surface == EGL_NO_SURFACE) {
+-        return SDL_SetError("Could not create GLES window surface");
++    /* Only an OpenGL window connects an EGL surface to the default NWindow.
++       Otherwise (SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, e.g.
++       Vulkan through VK_NN_vi_surface), the application connects to the
++       NWindow itself, and an EGL surface would already hold it. */
++    window_data->egl_surface = EGL_NO_SURFACE;
++    if (window->flags & SDL_WINDOW_OPENGL) {
++        window_data->egl_surface = SDL_EGL_CreateSurface(_this, window, nWindow);
++        if (window_data->egl_surface == EGL_NO_SURFACE) {
++            return SDL_SetError("Could not create GLES window surface");
++        }
+     }
+ 
+     /* Setup driver data for this window */
+@@ -380,7 +410,7 @@ static void SWITCH_PumpEvents(SDL_VideoDevice *_this)
+         if (om != operationMode) {
+             operationMode = om;
+             if (operationMode == AppletOperationMode_Handheld) {
+-                SDL_SetWindowSize(switch_window, 1280, 720);
++                SDL_SetWindowSize(switch_window, SWITCH_HANDHELD_W, SWITCH_HANDHELD_H);
+             } else {
+                 SDL_SetWindowSize(switch_window, 1920, 1080);
+             }
