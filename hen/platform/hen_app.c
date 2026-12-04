@@ -325,10 +325,17 @@ static void last_cleanup(void) {
 		hen_app_trace(line);
 	}
 	report_threads("at exit");
-	// Mod code: threads have stopped, so nothing runs in a mod image or a hook trampoline now.
-	// Hooks of the game's .text are restored when their mods stop (hook uninstall); then the images are unmapped.
+	// Mod code: unmapped only when every thread has stopped, so nothing runs in a mod image or a hook trampoline.
+	// hen_release_mod_code also refuses while a hook is still installed (game .text would branch into an arena).
 	if (hen_release_mod_code != NULL) {
-		hen_release_mod_code();
+		const int alive = hen_thread_live(funcs, args, 32);
+		if (alive != 0) {
+			char line[96];
+			snprintf(line, sizeof(line), "hen: exit: mod code left mapped: %d thread(s) alive\n", alive);
+			hen_app_trace(line);
+		} else {
+			hen_release_mod_code();
+		}
 	}
 	release_thread_stacks();
 	log_file_flush();

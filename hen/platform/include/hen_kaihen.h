@@ -29,6 +29,15 @@ Result hen_unmap_image(void *destination, void *source, size_t size);
  * write happens only if the bytes match (mismatch: 0x35c, nothing written). */
 Result hen_write_code(void *address, const void *expected, const void *replacement, size_t size);
 
+/* Address ranges this process has reserved for code images (arenas, mod images) and ranges the kernel refused.
+ * A reserved range is not mapped yet, so an svcQueryMemory walk cannot see it: ask here too.
+ * `token` is what the owner releases with (hen_claim_remove); permanent claims (bad gaps) are never removed. */
+int hen_claim_overlaps(uint64_t base, uint64_t size);
+int hen_claim_add(uint64_t base, uint64_t size, const void *token, int permanent);
+void hen_claim_remove(const void *token);
+/* 1 if [base, base+size) lies inside the ASLR region and outside the heap, alias and stack regions. */
+int hen_range_usable(uint64_t base, uint64_t size);
+
 #ifdef __cplusplus
 }
 #endif

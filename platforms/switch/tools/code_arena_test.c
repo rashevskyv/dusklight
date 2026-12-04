@@ -210,8 +210,8 @@ static uint32_t fk_unmap_rw(void *ctx, uint32_t h, uintptr_t addr, size_t size)
 static uint32_t fk_map_rx(void *ctx, uint32_t h, uintptr_t addr, size_t size)
 {
     (void)ctx;
-    if (K.fail_map_rx) {
-        K.fail_map_rx = 0;
+    if (K.fail_map_rx > 0) {
+        K.fail_map_rx--;
         return RESULT_INJECTED;
     }
     fake_object *o = object(h);
@@ -636,9 +636,17 @@ static void failures(void)
     CHECK(m.stats.last_failure == RESULT_INJECTED);
     CHECK(K.live_objects == 0 && K.live_reservations == 0 && K.live_backings == 0 && m.count == 0);
 
-    K.fail_map_rx = 1;
+    /* A refused mapping is tried again at the next gap (3 tries): the third refusal in a row fails. */
+    K.fail_map_rx = 3;
     CHECK(code_arena_alloc(&m, target(0), 0, &rx, &rw, err, sizeof err) == CODE_ARENA_E_KERNEL);
     CHECK(strstr(err, "MapSlave") != NULL);
+    CHECK(K.live_objects == 0 && K.live_reservations == 0 && K.live_backings == 0 && m.count == 0);
+    K.fail_map_rx = 2;  /* two refusals, then the third gap works */
+    CHECK(code_arena_alloc(&m, target(0), 0, &rx, &rw, err, sizeof err) == 0);
+    CHECK(m.count == 1 && K.live_objects == 1 && K.fail_map_rx == 0);
+    CHECK(code_arena_commit(&m, rx, err, sizeof err) == 0);
+    CHECK(code_arena_free(&m, rx, err, sizeof err) == 0);
+    CHECK(code_arena_trim(&m) == 0);
     CHECK(K.live_objects == 0 && K.live_reservations == 0 && K.live_backings == 0 && m.count == 0);
 
     K.no_space_near = 1;

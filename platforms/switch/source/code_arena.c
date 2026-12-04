@@ -141,6 +141,8 @@ static int create_arena(code_arenas *m, uintptr_t target, char *err, size_t errl
     if (a->backing == NULL) {
         return fail(m, err, errlen, CODE_ARENA_E_MEMORY, 0, "", "out of memory for a code arena");
     }
+    unsigned attempt = 0;
+retry:  /* a refused mapping: the ops layer remembers the address as bad, and the next gap is tried */
     a->rx = ops->reserve_near(ops->ctx, target, ARENA_BYTES, &a->rx_token);
     if (a->rx == 0 || !code_arena_within_adrp(target, a->rx) ||
         !code_arena_within_adrp(target, a->rx + ARENA_BYTES - 1)) {
@@ -171,6 +173,9 @@ static int create_arena(code_arenas *m, uintptr_t target, char *err, size_t errl
         ops->close(ops->ctx, a->handle);
         ops->release(ops->ctx, a->rw_token);
         ops->release(ops->ctx, a->rx_token);
+        if (++attempt < 3) {
+            goto retry;
+        }
         ops->free_backing(ops->ctx, a->backing, ARENA_BYTES);
         return fail(m, err, errlen, CODE_ARENA_E_KERNEL, rc, "MapSlave",
                     "could not map a code arena executable");

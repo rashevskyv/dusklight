@@ -175,6 +175,8 @@ static uint32_t op_map_rx(void *ctx, uint32_t handle, uintptr_t addr, size_t siz
     const Result rc = hen_map_image_rx((void *)addr, s_images[handle].backing, size);
     if (R_SUCCEEDED(rc)) {
         s_images[handle].rx = addr;
+    } else {
+        hen_claim_add(addr, size, NULL, 1);  /* the kernel refused this gap: the next search skips it */
     }
     return rc;
 }
@@ -220,7 +222,7 @@ static void *find_code_space_near(u64 target, size_t size)
         }
         if (info.type == MemType_Unmapped) {
             const u64 start = (info.addr + 0xFFF) & ~(u64)0xFFF;
-            if (start + size <= info.addr + info.size && start < high_limit) {
+            if (start + size <= info.addr + info.size && start < high_limit && hen_range_usable(start, size)) {
                 return (void *)start;
             }
         }
@@ -240,7 +242,7 @@ static void *find_code_space_near(u64 target, size_t size)
         if (info.type == MemType_Unmapped && info.size >= size) {
             /* The end of the gap, so the arena sits as close to the target as this region allows. */
             const u64 start = (info.addr + info.size - size) & ~(u64)0xFFF;
-            if (start >= info.addr && start > low_limit) {
+            if (start >= info.addr && start > low_limit && hen_range_usable(start, size)) {
                 return (void *)start;
             }
         }
@@ -259,6 +261,12 @@ static uintptr_t op_reserve_near(void *ctx, uintptr_t target, size_t size, void 
     void *addr = find_code_space_near((u64)target, size);
     VirtmemReservation *reservation = addr != NULL ? virtmemAddReservation(addr, size) : NULL;
     virtmemUnlock();
+    if (reservation != NULL && !hen_claim_add((u64)addr, size, reservation, 0)) {
+        virtmemLock();
+        virtmemRemoveReservation(reservation);
+        virtmemUnlock();
+        reservation = NULL;
+    }
     *token = reservation;
     return reservation != NULL ? (uintptr_t)addr : 0;
 }
@@ -299,6 +307,7 @@ static void op_release(void *ctx, void *token)
             return;
         }
     }
+    hen_claim_remove(token);
     virtmemLock();
     virtmemRemoveReservation((VirtmemReservation *)token);
     virtmemUnlock();
@@ -354,6 +363,16 @@ static const code_arena_ops s_ops = {
 
 /* A zero Mutex is an unlocked one, so the lock needs no initialisation of its own. */
 /* aleks2 (V1-rc9): the arenas' release at exit (switch_startup.cpp, userAppExit). */
+/* Hook slots still in use: while any is, the game's .text branches into an arena. */
+uint32_t aleks2_hook_slots_in_use(void)
+{
+    uint32_t used = 0;
+    if (s_arenas.ops != NULL) {
+        code_arena_usage(&s_arenas, &used, NULL, NULL);
+    }
+    return used;
+}
+
 int aleks2_release_hook_arenas(uint32_t *released, uint32_t *last_rc)
 {
     if (s_arenas.ops == NULL) {

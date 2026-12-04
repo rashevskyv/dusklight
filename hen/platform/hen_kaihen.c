@@ -110,3 +110,77 @@ Result hen_write_code(void *address, const void *expected, const void *replaceme
 	mutexUnlock(&s_lock);
 	return rc;
 }
+
+#define HEN_CLAIMS 320
+static struct {
+	uint64_t base, size;
+	const void *token;
+	int permanent;
+} s_claims[HEN_CLAIMS];
+static Mutex s_claim_lock;
+
+int hen_claim_overlaps(uint64_t base, uint64_t size)
+{
+	int hit = 0;
+	mutexLock(&s_claim_lock);
+	for (int i = 0; i < HEN_CLAIMS && !hit; i++) {
+		hit = s_claims[i].size != 0 && base < s_claims[i].base + s_claims[i].size && s_claims[i].base < base + size;
+	}
+	mutexUnlock(&s_claim_lock);
+	return hit;
+}
+
+int hen_claim_add(uint64_t base, uint64_t size, const void *token, int permanent)
+{
+	int ok = 0;
+	mutexLock(&s_claim_lock);
+	for (int i = 0; i < HEN_CLAIMS && !ok; i++) {
+		if (s_claims[i].size == 0) {
+			s_claims[i].base = base;
+			s_claims[i].size = size;
+			s_claims[i].token = token;
+			s_claims[i].permanent = permanent;
+			ok = 1;
+		}
+	}
+	mutexUnlock(&s_claim_lock);
+	return ok;
+}
+
+void hen_claim_remove(const void *token)
+{
+	mutexLock(&s_claim_lock);
+	for (int i = 0; i < HEN_CLAIMS; i++) {
+		if (s_claims[i].size != 0 && !s_claims[i].permanent && s_claims[i].token == token) {
+			s_claims[i].size = 0;
+		}
+	}
+	mutexUnlock(&s_claim_lock);
+}
+
+static int overlaps(uint64_t a, uint64_t asz, uint64_t b, uint64_t bsz)
+{
+	return bsz != 0 && a < b + bsz && b < a + asz;
+}
+
+int hen_range_usable(uint64_t base, uint64_t size)
+{
+	static uint64_t aslr[2], heap[2], alias[2], stack[2];
+	static int known;
+	if (!known) {
+		svcGetInfo(&aslr[0], InfoType_AslrRegionAddress, CUR_PROCESS_HANDLE, 0);
+		svcGetInfo(&aslr[1], InfoType_AslrRegionSize, CUR_PROCESS_HANDLE, 0);
+		svcGetInfo(&heap[0], InfoType_HeapRegionAddress, CUR_PROCESS_HANDLE, 0);
+		svcGetInfo(&heap[1], InfoType_HeapRegionSize, CUR_PROCESS_HANDLE, 0);
+		svcGetInfo(&alias[0], InfoType_AliasRegionAddress, CUR_PROCESS_HANDLE, 0);
+		svcGetInfo(&alias[1], InfoType_AliasRegionSize, CUR_PROCESS_HANDLE, 0);
+		svcGetInfo(&stack[0], InfoType_StackRegionAddress, CUR_PROCESS_HANDLE, 0);
+		svcGetInfo(&stack[1], InfoType_StackRegionSize, CUR_PROCESS_HANDLE, 0);
+		known = 1;
+	}
+	if (aslr[1] != 0 && (base < aslr[0] || base + size > aslr[0] + aslr[1])) {
+		return 0;
+	}
+	return !overlaps(base, size, heap[0], heap[1]) && !overlaps(base, size, alias[0], alias[1]) &&
+	       !overlaps(base, size, stack[0], stack[1]) && !hen_claim_overlaps(base, size);
+}
