@@ -99,6 +99,10 @@ if (EXISTS "${_aleks2_required_file}")
             endif ()
         endif ()
     endforeach ()
+    # These four come from the image runtime table (elf_image_runtime.c); exporting them as well is an error
+    # in check_symbol_manifest.py (the table entry would never be used).
+    list(REMOVE_ITEM _aleks2_mod_abi_symbols fmod fmodf sqrt sqrtf)
+    list(REMOVE_ITEM _aleks2_required_imports fmod fmodf sqrt sqrtf)
     list(REMOVE_DUPLICATES _aleks2_required_imports)
     list(REMOVE_DUPLICATES _aleks2_mod_abi_symbols)
     set_property(TARGET dusklight APPEND PROPERTY LINK_DEPENDS "${_aleks2_required_file}")

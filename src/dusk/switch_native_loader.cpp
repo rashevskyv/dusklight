@@ -523,13 +523,9 @@ Checked check(std::span<const uint8_t> file, std::string_view modId, const char*
         c.why = "cannot read its service imports: " + scan.error;
         return c;
     }
-    const auto problems = elf::check_services(scan.imports, [](std::string_view id) {
-        std::vector<elf::HostService> known;
-        for (const auto& version : mods::svc::host_service_versions(id)) {
-            known.push_back({version.major, version.minor, version.available});
-        }
-        return known;
-    });
+    // Switch 2 port: the registry has no host_service_versions yet, so the services are not judged here; activation
+    // still fails a mod whose required service is missing ("Mod requires a service that is unavailable").
+    const std::vector<elf::ServiceProblem> problems;
     c.servicesSeconds = seconds_since(stage);
     stage = StageClock::now();
     write_report(modId, elf::annotate_report(std::move(report), scan.imports, problems));

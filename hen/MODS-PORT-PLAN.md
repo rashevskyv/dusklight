@@ -345,4 +345,13 @@ Recommendation: do not port the static-mod machinery. Build the Linux aarch64 `m
 | 4 | TLS + Linux streams + `elf_dl` | TPTracker, then Twilit Essentials load and run |
 | 5 | Randomizer as a package | Seed generation and one check work |
 
+### Status (2026-12-04, branch `feat/code-mods`)
+
+| Step | State | Notes |
+|---|---|---|
+| 1 | Built, not yet run on the console | Exports, symbol manifest, `dusklight.symbols.json` in romfs. `hen/mod_required_symbols.txt` made from the 4 packages. VBAO and Classic UI resolve fully (0 missing). Twilit: 18 imports missing (glibc ctype/isoc23/getauxval/getifaddrs/getrandom/prctl, futex, `__once_call`), 15 of 98 hooks missing (file-local `path#name` and discord). Tracker: 7 imports missing, 2 of 9 hooks missing (`mouse.cpp#...`). All need step 4 shims or extra roots. |
+| 2 | Built, not yet run | `src/dusk/switch_elf_memory.cpp` maps images with `kaihenMapJitImage` (protocol >= 14). Loader core, boot guard and loader hooks ported. TLS, Linux streams, `elf_dl`, `linux_ctype` are NOT built: a mod that needs them fails with a loader message. Service version check in Dry Run is skipped (registry has no `host_service_versions`). Built-in mods table is empty. |
+| 3 | Built, not yet run | Arena backing mapped RX near `.text`. Trampoline slots and the `.text` entry patch go through `kaihenWriteCode`. Exit path: `hen_mod_release.c` unmaps images and arenas after the threads stop. |
+| host test | Pass | `platforms/switch/tools/test-code-arena.sh` part A (fake kernel with the new publish op). Part B needs aarch64 gcc and qemu (not installed). |
+
 Alternative not taken: libounce can build shared libraries as NROs and has `dlopen` in `libounce.so` (`/opt/devkitpro/libounce/cmake/Platform/NintendoSwitch.cmake`, `OUNCE_SHARED`). That path needs every mod rebuilt for Switch 2 and a dynamically linked game. It does not run the published Linux `mod.so` files.

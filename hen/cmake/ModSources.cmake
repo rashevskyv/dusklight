@@ -11,6 +11,5 @@ list(APPEND DUSK_INTERNAL_FILES
     src/dusk/mods/loader/elf_runtime_policy.cpp
     src/dusk/mods/loader/elf_image_runtime.c
     src/dusk/mods/loader/image_symbols.cpp
-    src/dusk/mods/loader/glibc_abi.cpp
-    src/dusk/mods/loader/linux_ctype.cpp
+    src/dusk/mods/loader/glibc_abi.cpp  # linux_ctype/linux_fstream (glibc streams) wait for step 4
     src/dusk/mods/loader/mod_services.cpp)

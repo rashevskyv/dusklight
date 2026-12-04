@@ -137,8 +137,6 @@ fmaxl
 fmin
 fminf
 fminl
-fmod
-fmodf
 fmodl
 frexp
 frexpf
@@ -253,8 +251,6 @@ sinhf
 sinhl
 sinl
 sinpil
-sqrt
-sqrtf
 sqrtl
 tan
 tanf
