@@ -266,6 +266,15 @@ int code_arena_alloc(code_arenas *m, uintptr_t target, unsigned flags, uintptr_t
         return rv;  /* the slot stays free; nothing to undo */
     }
     if (a->ever_used[slot]) {
+        /* The executable slot is a separate image (kaiHEN), not an alias of the writable copy: it still holds the
+         * old hook's bytes (funchook reads page->used/next/entries through it). Clear both before use. */
+        void *const staging = (void *)(a->rw + (uintptr_t)slot * CODE_ARENA_SLOT);
+        memset(staging, 0, CODE_ARENA_SLOT);
+        const uint32_t prc = m->ops->publish(m->ops->ctx, a->rx + (uintptr_t)slot * CODE_ARENA_SLOT, staging,
+                                             CODE_ARENA_SLOT);
+        if (prc != 0) {
+            return fail(m, err, errlen, CODE_ARENA_E_KERNEL, prc, "WriteCode", "could not clear a reused hook slot");
+        }
         m->stats.reuses++;
     } else {
         const uint32_t first = (uint32_t)slot - (uint32_t)slot % CODE_ARENA_SLOTS_PER_PAGE;

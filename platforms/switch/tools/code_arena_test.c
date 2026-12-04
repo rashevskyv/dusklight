@@ -729,6 +729,13 @@ static void reuse_order(void)
         void *rw = NULL;
         CHECK(code_arena_alloc(&m, target(0), 0, &rx, &rw, err, sizeof err) == 0);
         CHECK(rx == all->rx[order[i]]);
+        /* The executable slot is a separate image on kaiHEN: the old hook's bytes (0x33) must be gone from it
+         * before funchook reads page->used/next/entries through it, and from the staging copy too. */
+        int clean = 1;
+        for (size_t b = 0; b < CODE_ARENA_SLOT; b++) {
+            clean &= ((const uint8_t *)rx)[b] == 0 && ((const uint8_t *)rw)[b] == 0;
+        }
+        CHECK(clean);
         CHECK(code_arena_commit(&m, rx, err, sizeof err) == 0);
     }
     CHECK(K.live_objects == 1 && m.stats.reuses == 4);
