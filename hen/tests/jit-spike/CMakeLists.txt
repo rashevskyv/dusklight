@@ -8,5 +8,8 @@ project(jit_spike C)
 add_executable(jit-spike main.c)
 target_link_libraries(jit-spike PRIVATE kaihen)
 
-nx_generate_nacp(jit-spike.nacp NAME "jit-spike" AUTHOR "wowilookgood" VERSION "0.1")
+# Bump on every change, so the owner sees on screen and in the log which build runs.
+set(SPIKE_VERSION 3)
+target_compile_definitions(jit-spike PRIVATE SPIKE_VERSION="${SPIKE_VERSION}")
+nx_generate_nacp(jit-spike.nacp NAME "jit-spike" AUTHOR "wowilookgood" VERSION "${SPIKE_VERSION}")
 nx_create_nro(jit-spike NACP jit-spike.nacp)

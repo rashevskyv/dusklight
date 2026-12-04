@@ -400,6 +400,20 @@ int main(void) {
 		printf("cannot open %s\n", LOG_PATH);
 	}
 
+	// Which spike build and which kaiHEN release run: the owner checks these first.
+	char kaihen[32] = "unknown";
+	FILE* sj = fopen("sdmc:/kaihen/system.json", "r");
+	if (sj) {
+		char buf[256];
+		size_t n = fread(buf, 1, sizeof(buf) - 1, sj);
+		buf[n] = 0;
+		fclose(sj);
+		char* v = strstr(buf, "\"version\"");
+		if (v && (v = strchr(v + 9, '"')))
+			sscanf(v + 1, "%31[^\"]", kaihen);
+	}
+	logLine("jit-spike v%s (built %s %s), kaiHEN %s", SPIKE_VERSION, __DATE__, __TIME__, kaihen);
+
 	t0();
 	t1();
 	t2();
