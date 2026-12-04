@@ -12,8 +12,7 @@ void hen_release_mod_code(void)
 {
 	if (aleks2_hook_slots_in_use != NULL && aleks2_hook_slots_in_use() != 0) {
 		char line[96];
-		snprintf(line, sizeof line, "hen: exit: mod code left mapped: %u hook slot(s) still installed
-",
+		snprintf(line, sizeof line, "hen: exit: mod code left mapped: %u hook slot(s) still installed\n",
 			(unsigned)aleks2_hook_slots_in_use());
 		hen_app_trace(line);
 		return;
