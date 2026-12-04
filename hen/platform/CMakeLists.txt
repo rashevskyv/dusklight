@@ -10,4 +10,6 @@ target_link_options(hen_platform INTERFACE -Wl,--wrap=poll -Wl,--wrap=__syscall_
 	-Wl,--wrap=__syscall_cond_signal -Wl,--wrap=__syscall_cond_wait
 	# hen_file_defer.c: the driver's shader cache file is written on a thread
 	-Wl,--wrap=fopen -Wl,--wrap=fseek -Wl,--wrap=ftell -Wl,--wrap=fread -Wl,--wrap=fwrite -Wl,--wrap=fflush
-	-Wl,--wrap=fclose)
+	-Wl,--wrap=fclose
+	# hen_vulkan.c: Dawn's Vulkan entry point (OunceVK 20261123+ defines one too)
+	-Wl,--wrap=vk_icdGetInstanceProcAddr)
