@@ -1351,6 +1351,12 @@ void ModLoader::shutdown() {
     m_mods.clear();
     drain_retired_natives();
     svc::modules_shutdown();
+#if defined(__SWITCH__)
+    // A clean exit is not a boot crash: two quick quits before the boot window ends must not mean safe mode.
+    if (auto* bootGuard = switchelf::boot_guard()) {
+        bootGuard->end_boot();
+    }
+#endif
     Log.info("all mods unloaded");
 }
 

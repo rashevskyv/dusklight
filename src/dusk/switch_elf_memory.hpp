@@ -15,6 +15,9 @@ std::optional<std::string> unavailable_reason();
 
 class CodeMemory final : public mods::elf::MemoryBackend {
 public:
+    // Frees the staging heap and the address reservation if the image was never mapped (elf::map failed after
+    // reserve). A mapped image stays until hen_release_mod_images.
+    ~CodeMemory() override;
     bool reserve(uint64_t size, uint64_t align, uint8_t*& staging, uint64_t& runtimeBase,
         std::string& error) override;
     bool publish(const std::vector<mods::elf::Protection>& ranges, std::string& error) override;
@@ -24,6 +27,7 @@ private:
     VirtmemReservation* m_reservation = nullptr;
     uint64_t m_code = 0;
     uint64_t m_size = 0;
+    bool m_mapped = false;
 };
 
 }  // namespace dusk::switchelf

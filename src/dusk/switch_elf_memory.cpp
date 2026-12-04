@@ -80,11 +80,27 @@ bool CodeMemory::reserve(uint64_t size, uint64_t align, uint8_t*& staging, uint6
         error = "no free code address range of that size";
         return false;
     }
+    hen_claim_add(reinterpret_cast<uint64_t>(code), size, m_reservation, 0);
     m_code = reinterpret_cast<uint64_t>(code);
     m_size = size;
     staging = static_cast<uint8_t*>(m_heap);
     runtimeBase = m_code;
     return true;
+}
+
+CodeMemory::~CodeMemory() {
+    if (m_mapped || m_heap == nullptr) {
+        return;
+    }
+    if (m_reservation != nullptr) {
+        hen_claim_remove(m_reservation);
+        virtmemLock();
+        virtmemRemoveReservation(m_reservation);
+        virtmemUnlock();
+        m_reservation = nullptr;
+    }
+    std::free(m_heap);
+    m_heap = nullptr;
 }
 
 bool CodeMemory::publish(const std::vector<mods::elf::Protection>& ranges, std::string& error) {
@@ -96,16 +112,33 @@ bool CodeMemory::publish(const std::vector<mods::elf::Protection>& ranges, std::
         error = "image has no page ranges, or more than 32";
         return false;
     }
+    // kaihenMapJitImage takes R, RW and RX only; pages no range covers are R. A gap page (perm 0) is left out;
+    // anything else (W only, X only, RWX) is refused.
     hen_image_range out[32];
-    for (size_t i = 0; i < ranges.size(); ++i) {
-        out[i] = {ranges[i].offset, ranges[i].size, horizon_perm(ranges[i].perm)};
+    size_t count = 0;
+    for (const auto& r : ranges) {
+        const uint32_t perm = horizon_perm(r.perm);
+        if (perm == 0) {
+            continue;
+        }
+        if (perm != Perm_R && perm != Perm_Rw && perm != Perm_Rx) {
+            error = "image range at offset " + hex(static_cast<uint32_t>(r.offset)) + " has permission " + hex(perm) +
+                " (only R, RW and RX can be mapped)";
+            return false;
+        }
+        out[count++] = {r.offset, r.size, perm};
+    }
+    if (count == 0) {
+        error = "image has no mappable page range";
+        return false;
     }
     armDCacheFlush(m_heap, m_size);
-    const Result rc = hen_map_image(reinterpret_cast<void*>(m_code), m_heap, m_size, out, ranges.size());
+    const Result rc = hen_map_image(reinterpret_cast<void*>(m_code), m_heap, m_size, out, count);
     if (R_FAILED(rc)) {
         error = "kaihenMapJitImage failed: " + hex(rc);
         return false;
     }
+    m_mapped = true;
     s_mappings[s_mappingCount++] = {m_code, reinterpret_cast<uint64_t>(m_heap), m_size};
     // From here the heap copy belongs to the mapping: never freed, never written.
     for (const auto& r : ranges) {

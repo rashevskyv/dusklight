@@ -13,3 +13,6 @@ list(APPEND DUSK_INTERNAL_FILES
     src/dusk/mods/loader/image_symbols.cpp
     src/dusk/mods/loader/glibc_abi.cpp  # linux_ctype/linux_fstream (glibc streams) wait for step 4
     src/dusk/mods/loader/mod_services.cpp)
+
+# switch_native_module.cpp is the NativeModule that runs the ELF loader; without this it throws "have to be compiled in".
+set_source_files_properties(src/dusk/switch_native_module.cpp PROPERTIES COMPILE_DEFINITIONS ALEKS2_NATIVE_MOD_LOADER=1)
