@@ -294,6 +294,9 @@ static void release_thread_stacks(void) {
 	hen_app_trace("hen: exit: thread stacks left to the loader\n");
 }
 
+// hen_mod_release.c: absent in builds without code mods.
+__attribute__((weak)) void hen_release_mod_code(void);
+
 int hen_cond_end_waiting(void);    // hen_cond.c
 void hen_file_defer_finish(void);  // hen_file_defer.c
 
@@ -322,6 +325,11 @@ static void last_cleanup(void) {
 		hen_app_trace(line);
 	}
 	report_threads("at exit");
+	// Mod code: threads have stopped, so nothing runs in a mod image or a hook trampoline now.
+	// Hooks of the game's .text are restored when their mods stop (hook uninstall); then the images are unmapped.
+	if (hen_release_mod_code != NULL) {
+		hen_release_mod_code();
+	}
 	release_thread_stacks();
 	log_file_flush();
 }
