@@ -107,17 +107,26 @@ function(hen_dusklight_nro target)
 		COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/res ${_romfs}/res
 		COMMENT "Staging romfs")
 	set(_icon_args)
+	set(_icon ${CMAKE_CURRENT_BINARY_DIR}/icon.jpg)
 	find_program(HEN_SIPS sips)
+	find_program(HEN_MAGICK NAMES magick convert)  # Linux / WSL: ImageMagick
 	if(HEN_SIPS)
-		set(_icon ${CMAKE_CURRENT_BINARY_DIR}/icon.jpg)
 		execute_process(COMMAND ${HEN_SIPS} -s format jpeg -z 256 256 ${CMAKE_SOURCE_DIR}/res/icon.png --out ${_icon}
-			OUTPUT_QUIET RESULT_VARIABLE _sips_result)
-		if(_sips_result EQUAL 0)
-			set(_icon_args ICON ${_icon})
-		endif()
+			OUTPUT_QUIET RESULT_VARIABLE _icon_result)
+	elseif(HEN_MAGICK)
+		execute_process(COMMAND ${HEN_MAGICK} ${CMAKE_SOURCE_DIR}/res/icon.png -resize 256x256! -background black
+			-flatten -quality 92 ${_icon} OUTPUT_QUIET RESULT_VARIABLE _icon_result)
+	else()
+		set(_icon_result 1)
 	endif()
+	if(_icon_result EQUAL 0)
+		set(_icon_args ICON ${_icon})
+	else()
+		message(WARNING "Dusklight NRO: no sips or ImageMagick, the NRO gets no icon")
+	endif()
+	# Port build number on the app version (commits since the v2.0.3-switch2-1 tag), so hbmenu shows which build runs.
 	nx_generate_nacp(${target}.nacp NAME "Dusklight (Switch 2 port)" AUTHOR "wowilookgood"
-		VERSION "${BOREALIS_APP_SHORT_VERSION}")
+		VERSION "${BOREALIS_APP_SHORT_VERSION}-s2.${BOREALIS_APP_VERSION_TWEAK}")
 	nx_create_nro(${target} NACP ${target}.nacp ${_icon_args} ROMFS ${_romfs})
 endfunction()
 
