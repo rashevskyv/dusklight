@@ -298,6 +298,26 @@ int aleks2_glibc_pthread_cond_timedwait(pthread_cond_t* c, pthread_mutex_t* m, c
     return errno_to_glibc(pthread_cond_timedwait(c, m, t));
 }
 
+// --- no network on Switch 2: libnx's BSD layouts and constants are not glibc's, so these only fail ---
+
+long aleks2_glibc_no_net() {  // also prctl; arguments ignored. long: sendto/recvfrom return ssize_t
+    errno = errno_to_glibc(ENOSYS);
+    return -1;
+}
+
+int aleks2_glibc_no_resolver() {
+    return -4;  // glibc EAI_FAIL
+}
+
+int aleks2_glibc_no_ifaddrs(void** list) {
+    if (list != nullptr) {
+        *list = nullptr;
+    }
+    return static_cast<int>(aleks2_glibc_no_net());
+}
+
+void aleks2_glibc_free_nothing(void*) {}
+
 // --- errno consumers: the module hands over a glibc value ---
 
 char* aleks2_glibc_strerror(int e) {
@@ -392,7 +412,20 @@ namespace dusk::mods::elf::glibc {
 
 std::vector<Shim> shims() {
     constexpr const char* kErrno = "glibc errno values on failure (DM2-d glibc ABI layer)";
+    constexpr const char* kNoNet = "not available on Switch 2: fails";
     return {
+        {"socket", addr(&aleks2_glibc_no_net), kNoNet, true},
+        {"bind", addr(&aleks2_glibc_no_net), kNoNet, true},
+        {"sendto", addr(&aleks2_glibc_no_net), kNoNet, true},
+        {"recvfrom", addr(&aleks2_glibc_no_net), kNoNet, true},
+        {"setsockopt", addr(&aleks2_glibc_no_net), kNoNet, true},
+        {"getsockname", addr(&aleks2_glibc_no_net), kNoNet, true},
+        {"prctl", addr(&aleks2_glibc_no_net), kNoNet, true},
+        {"getaddrinfo", addr(&aleks2_glibc_no_resolver), kNoNet, true},
+        {"getnameinfo", addr(&aleks2_glibc_no_resolver), kNoNet, true},
+        {"getifaddrs", addr(&aleks2_glibc_no_ifaddrs), kNoNet, true},
+        {"freeaddrinfo", addr(&aleks2_glibc_free_nothing), kNoNet, true},
+        {"freeifaddrs", addr(&aleks2_glibc_free_nothing), kNoNet, true},
         {"open", addr(&aleks2_glibc_open), "glibc O_* flags; glibc errno (DM2-d)", true},
         {"open64", addr(&aleks2_glibc_open), "glibc O_* flags; glibc errno (DM2-d)", true},
         {"fcntl", addr(&aleks2_glibc_fcntl), "glibc F_* commands and O_* flags; glibc errno (DM2-d)", true},

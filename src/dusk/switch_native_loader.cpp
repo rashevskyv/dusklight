@@ -37,11 +37,6 @@ extern "C" void __register_frame(void* begin);
 #include "dusk/mods/loader/elf_tls.hpp"
 #include "dusk/mods/loader/elf_dl.hpp"
 #include "dusk/mods/loader/glibc_abi.hpp"
-#include "dusk/mods/loader/glibc_net.hpp"
-#include "dusk/benchmark.hpp"
-#include "dusk/switch_net.h"
-#include "dusk/switch_net_selftest.hpp"
-#include "dusk/switch_tls_selftest.hpp"
 #endif
 
 namespace dusk::switchelf {
@@ -55,59 +50,10 @@ namespace {
 #if defined(ALEKS2_MOD_TLS)
 constexpr bool kModTls = true;
 
-// DM3: what only the console knows, for the Linux sockets layer (glibc_net.hpp).
-void install_net_platform() {
-    static const bool s_installed = [] {
-        elf::glibc::net::Platform p;
-        p.lanListenAllowed = [] { return switchnet::lan_listen_allowed(); };
-        p.interfaces = [] {
-            std::vector<elf::glibc::net::Interface> list;
-            switchnet::IpConfig ip;
-            if (switchnet::ip_config(ip)) {
-                list.push_back({"wlan0", ip.address, ip.netmask, false});
-            }
-            return list;
-        };
-        p.describe = [](std::string& sysname, std::string& release, std::string& version, std::string& machine) {
-            sysname = "Horizon";
-            release = switchnet::system_release();
-            version = "Dusklight " + benchmark::build_id();
-            machine = "aarch64";
-        };
-        p.log = [](int level, const std::string& line) {
-            constexpr borealis::Log kNetLog{"aleks2::native"};
-            if (level > 0) {
-                kNetLog.warn("{}", line);
-            } else {
-                kNetLog.info("{}", line);
-            }
-        };
-        elf::glibc::net::set_platform(p);
-        // Sockets do not survive sleep: shut every one a Linux module opened, so its loop sees an error.
-        switchnet::add_resume_listener([] {
-            const size_t n = elf::glibc::net::shutdown_module_sockets();
-            if (n != 0) {
-                constexpr borealis::Log kNetLog{"aleks2::native"};
-                kNetLog.info("resumed from sleep: shut down {} socket(s) opened by Linux mods", n);
-            }
-        });
-        return true;
-    }();
-    (void)s_installed;
-}
-
 // The Linux shims, the TLS runtime's, and std::call_once's (elf_tls_once.cpp): the same tables the
 // host tests run (platforms/switch/tools/test-elf-tls.sh).
 std::vector<elf::Shim> linux_tls_shims() {
-    install_net_platform();
-    // DM2-d first: the general glibc ABI layer (errno, clocks, open/fcntl flags, struct tm) and
-    // dl_iterate_phdr. Their names are not in the tables below; Shim::linuxOnly keeps them off switch-arm64.
     auto table = elf::glibc::shims();
-    // DM3: the sockets layer (sockaddr, addrinfo, msghdr, SO_*/MSG_*/AI_*/EAI_*, emulated pipe/eventfd/epoll,
-    // getifaddrs, uname, fork/exec failing as glibc does).
-    for (const auto& s : elf::glibc::net::shims()) {
-        table.push_back(s);
-    }
     for (const auto& s : elf::dl::shims()) {
         table.push_back(s);
     }
@@ -391,10 +337,7 @@ guard::BootGuard::Startup start(const fs::path& modsDirectory) {
     // DM2-d: dl_iterate_phdr lists the game first, then every module as it maps.
     elf::dl::set_tls_block_lookup(&elf::tls::current_block);
     elf::dl::set_main(game_image_object());
-    if (dev_mode()) {  // V1-rc5: a test library left on a player's card is never run
-        run_tls_selftest(modsDirectory);  // only if the tester put tls-selftest/tls_selftest.so on the card
-        run_net_selftest(modsDirectory);  // DM3: only if the tester put net-selftest/net_lab.so on the card
-    }
+    (void)&dev_mode;
 #endif
     Log.info("code memory: {}", hen_kaihen_status());
     return s_startup;
@@ -661,9 +604,5 @@ std::optional<std::string> check_package(mods::ModBundle& bundle, std::string_vi
 
 // V1-rc11: called from DuskMain once game_main has returned (the mods are unloaded by then).
 extern "C" size_t aleks2_close_mod_sockets(void) {
-#if defined(ALEKS2_MOD_TLS)
-    return dusk::mods::elf::glibc::net::close_module_sockets();
-#else
-    return 0;  // no Linux sockets layer in this build
-#endif
+    return 0;  // no glibc_net layer on Switch 2
 }

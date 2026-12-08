@@ -49,6 +49,16 @@ set(_aleks2_mod_abi_symbols
 # And the ones the probes turned up, which are the same kind of thing: present in
 # the toolchain, referenced only by mods.
 set(_aleks2_pinned_file "${HEN_DIR}/mod_abi_pinned.txt")
+set(_aleks2_compat_file "${HEN_DIR}/mod_compat_symbols.txt")
+if (EXISTS "${_aleks2_compat_file}")
+    file(STRINGS "${_aleks2_compat_file}" _aleks2_pc_only REGEX "^pc-only ")
+    foreach (_line IN LISTS _aleks2_pc_only)
+        string(REGEX REPLACE "^pc-only +[^ ]+ +[^ ]+ +([^ ]+) .*$" "\\1" _symbol "${_line}")
+        target_link_options(dusklight PRIVATE "-Wl,--undefined=${_symbol}")
+    endforeach ()
+    set_property(TARGET dusklight APPEND PROPERTY LINK_DEPENDS "${_aleks2_compat_file}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_aleks2_compat_file}")
+endif ()
 # H37-c5: and game functions the linker would drop because the Switch build never calls them but a mod
 # hooks by name (mod_hook_roots.txt, written by hand): same treatment, a root that stays in the image.
 set(_aleks2_hook_roots_file "${HEN_DIR}/mod_hook_roots.txt")

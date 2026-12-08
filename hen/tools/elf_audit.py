@@ -66,7 +66,7 @@ LOADER_SHIMS = {"__cxa_finalize", "__errno_location", "__libc_single_threaded", 
 NRO_GLIBC_COMPAT = {"__ctype_b_loc", "__ctype_tolower_loc", "__ctype_toupper_loc", "__isoc23_strtol",
                     "__isoc23_strtoll", "__isoc23_strtoul", "__isoc23_strtoull", "__isoc23_sscanf",
                     "__isoc99_sscanf", "__printf_chk", "__fprintf_chk", "__vfprintf_chk", "__getauxval",
-                    "getrandom", "pthread_cond_clockwait", "pipe", "prctl", "getifaddrs", "freeifaddrs",
+                    "getrandom", "pipe", "prctl", "getifaddrs", "freeifaddrs",
                     "dlopen", "dlsym", "dlerror"}
 # Refused by name for Linux-built packages (exact, or prefix when ending in '*').
 DENIED = ["_IO_*", "_dl_*", "dl_iterate_phdr", "__tls_get_addr",

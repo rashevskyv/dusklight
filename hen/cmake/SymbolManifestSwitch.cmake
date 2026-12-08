@@ -56,14 +56,15 @@ function(hen_symbol_manifest target)
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${_romfs}"
             COMMAND "${SYMGEN_EXE}" -C "${CMAKE_SOURCE_DIR}" manifest
                     --binary "$<TARGET_FILE:${target}>" -o "${_raw}" --no-compress
-            COMMAND "${SYMGEN_EXE}" -C "${CMAKE_SOURCE_DIR}" manifest
-                    --binary "$<TARGET_FILE:${target}>" -o "${_romfs}/dusklight.symdb"
+            COMMAND "${Python3_EXECUTABLE}" "${_tools}/normalize_symdb.py"
+                    --raw "${_raw}" --compressed "${_romfs}/dusklight.symdb"
             COMMAND "${Python3_EXECUTABLE}" "${_tools}/check_symbol_manifest.py"
                     --elf "$<TARGET_FILE:${target}>" --symdb "${_raw}" --required "${_required}"
                     --report "${_romfs}/dusklight.symbols.json" ${_strict} ${_image_runtime}
             COMMENT "aleks2: symbol manifest for native mods (romfs:/dusklight.symdb) and its check"
             VERBATIM)
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_required}")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_tools}/normalize_symdb.py")
     message(STATUS "aleks2: symbol manifest after every link: romfs:/dusklight.symdb, "
             "checked against mod_required_symbols.txt (strict: ${HEN_SYMBOL_CHECK_STRICT})")
 
